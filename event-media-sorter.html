@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Event Media Sorter</title>
+<style>
+:root{--bg:#f5f6f4;--card:#fff;--ink:#1b211e;--mute:#5c6661;--line:#d5dbd7;--go:#17614a;--goink:#fff;--bad:#a52a21}
+@media(prefers-color-scheme:dark){:root{--bg:#141816;--card:#1d2320;--ink:#eaf0ec;--mute:#a0aca5;--line:#38413c;--go:#6fcaa8;--goink:#0d1f18;--bad:#ff9a90}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 -apple-system,"Segoe UI",Tahoma,sans-serif}
+main{max-width:680px;margin:auto;padding:32px 18px 60px}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+h1{font-size:27px;line-height:1.3;margin:0 0 6px}
+p{margin:0 0 8px}
+.mute{color:var(--mute);font-size:15px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin-top:14px}
+label,h2{display:block;font-size:17px;font-weight:600;margin:0 0 8px}
+input{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink)}
+button{font:inherit;font-weight:600;padding:10px 18px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.go{background:var(--go);color:var(--goink);border-color:var(--go)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+.picked{margin:8px 0 0;overflow-wrap:anywhere}
+.scroll{overflow:auto;max-height:300px;margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:start;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{direction:ltr;text-align:left;font-family:ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+progress{width:100%;height:14px;accent-color:var(--go)}
+.err{color:var(--bad);white-space:pre-line}
+</style>
+</head>
+<body>
+<main>
+<header><div><h1 data-t="title"></h1><p class="mute" data-t="intro"></p></div><button id="lang"></button></header>
+<p class="err" id="unsupported" hidden data-t="unsupported"></p>
+<section><label for="event" data-t="s1"></label><input id="event" autocomplete="off" placeholder="PowerElec"></section>
+<section><h2 data-t="s2"></h2><button id="src" data-t="pick"></button><p class="picked" id="srcName"></p></section>
+<section><h2 data-t="s3"></h2><p class="mute" data-t="s3note"></p><button id="dst" data-t="pick"></button><p class="picked" id="dstName"></p></section>
+<section><button id="scan" class="go" disabled data-t="preview"></button><p id="status" role="status" class="picked"></p><p id="error" role="alert" class="err"></p>
+<div id="result" hidden><p id="summary"></p><div class="scroll"><table><thead><tr><th data-t="old"></th><th data-t="new"></th></tr></thead><tbody id="rows"></tbody></table></div><button id="copy" class="go" data-t="copy"></button></div>
+<div id="working" hidden><progress id="bar" max="1" value="0"></progress><button id="stop" data-t="stop"></button></div></section>
+</main>
+<script>
+'use strict';
+const T={
+ar:{title:'ترتيب ملفات الفعاليات',intro:'تفرز الصور والفيديوهات حسب التاريخ والنوع، وتسمّيها باسم الفعالية. تنسخ فقط، والملفات الأصلية ما تتغيرش. كل شي يتم على جهازك.',s1:'1. اسم الفعالية',s2:'2. فولدر التصوير',s3:'3. وين تحفظ النسخة المرتبة',s3note:'اختار فولدر ثاني، مش داخل فولدر التصوير.',pick:'اختار الفولدر',preview:'اعرض النتيجة قبل النسخ',old:'الاسم القديم',new:'الاسم الجديد',copy:'ابدأ النسخ',stop:'إيقاف',unsupported:'هذه الأداة تحتاج Chrome أو Edge على الكمبيوتر.',reading:'نقرأ في الملفات…',inside:'فولدر الحفظ لازم يكون خارج فولدر التصوير. اختار فولدر ثاني.',empty:'ما لقيناش ملفات في هذا الفولدر.',copying:'ننسخ',stopped:'وقفنا النسخ. الملفات اللي اتنسخت موجودة في',done:'كمل النسخ. اتنسخ',into:'ملف في',failed:'ملفات ما اتنسختش:',more:'ملف آخر',lang:'English',files:'ملف',size:'الحجم',dateNote:'تاريخها مأخوذ من تاريخ الملف لأن الأداة ما لقتش تاريخ التصوير داخلها',problem:'صارت مشكلة:'},
+en:{title:'Event Media Sorter',intro:'Sorts photos and videos by date and type, and names them after the event. It only copies; your originals are not changed. Everything stays on your computer.',s1:'1. Event name',s2:'2. Footage folder',s3:'3. Where to save the sorted copy',s3note:'Pick a different folder, not one inside the footage folder.',pick:'Choose folder',preview:'Preview before copying',old:'Old name',new:'New name',copy:'Start copying',stop:'Stop',unsupported:'This tool needs Chrome or Edge on a computer.',reading:'Reading files…',inside:'The save folder must be outside the footage folder. Choose another one.',empty:'No files found in this folder.',copying:'Copying',stopped:'Copying stopped. Files copied so far are in',done:'Finished. Copied',into:'files to',failed:'Files that were not copied:',more:'more files',lang:'العربية',files:'files',size:'Size',dateNote:'use the file date because no capture date was found inside',problem:'Something went wrong:'}};
+const KIND={};
+const add=(k,s)=>s.split(' ').forEach(e=>KIND[e]=k);
+add('Photos','jpg jpeg heic heif hif png tif tiff webp');
+add('RAW','arw cr2 cr3 crw nef nrw raf rw2 orf dng pef srw 3fr iiq');
+add('Video','mp4 mov mxf mts m2ts avi mkv m4v braw r3d crm insv 360');
+add('Audio','wav mp3 aac m4a aif aiff flac');
+const $=id=>document.getElementById(id);
+let lang='ar',src,dst,plan=[],busy=false,stop=false;
+const t=k=>T[lang][k];
+const ext=n=>{const i=n.lastIndexOf('.');return i>0?n.slice(i+1).toLowerCase():''};
+const stem=n=>{const i=n.lastIndexOf('.');return i>0?n.slice(0,i):n};
+const pad=(n,w=2)=>String(n).padStart(w,'0');
+const day=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const cleanName=s=>s.normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f]/g,' ').trim().replace(/\s+/g,'_').replace(/^\.+|\.+$/g,'').slice(0,60);
+const human=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':b>=1e6?(b/1e6).toFixed(1)+' MB':Math.ceil(b/1e3)+' KB';
+
+// Reads the capture date from a TIFF block (used by EXIF and most RAW formats).
+function tiffDate(v,base){
+  const m=v.getUint16(base),le=m===0x4949;
+  if(!le&&m!==0x4d4d)return null;
+  const u16=o=>v.getUint16(o,le),u32=o=>v.getUint32(o,le);
+  const find=(ifd,tag)=>{for(let i=0,n=u16(ifd);i<n;i++){const e=ifd+2+i*12;if(u16(e)===tag)return u32(e+8)}return null};
+  const ifd0=base+u32(base+4);
+  let at=find(ifd0,0x9003);
+  if(at===null){const x=find(ifd0,0x8769);if(x!==null)at=find(base+x,0x9003)}
+  if(at===null)return null;
+  let s='';for(let i=0;i<19;i++)s+=String.fromCharCode(v.getUint8(base+at+i));
+  const p=s.match(/^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)$/);
+  if(!p||+p[1]<1990||+p[2]<1||+p[2]>12||+p[3]<1||+p[3]>31)return null;
+  return new Date(+p[1],p[2]-1,+p[3],+p[4],+p[5],+p[6]);
+}
+async function captureDate(file){
+  const k=KIND[ext(file.name)];
+  if(k!=='Photos'&&k!=='RAW')return null;
+  const buf=await file.slice(0,262144).arrayBuffer(),v=new DataView(buf);
+  try{
+    if(v.getUint16(0)===0xffd8){
+      let o=2;
+      while(o+10<v.byteLength&&v.getUint8(o)===0xff){
+        const mk=v.getUint8(o+1),len=v.getUint16(o+2);
+        if(mk===0xe1&&v.getUint32(o+4)===0x45786966)return tiffDate(v,o+10);
+        if(mk===0xda)break;
+        o+=2+len;
+      }
+      return null;
+    }
+    if(ext(file.name)==='cr3'){
+      for(let i=4;i<Math.min(v.byteLength-8,65536);i++)if(v.getUint32(i)===0x434d5432)return tiffDate(v,i+4);
+      return null;
+    }
+    return tiffDate(v,0);
+  }catch(e){if(e instanceof RangeError)return null;throw e}
+}
+async function walk(dir,path,out){
+  for await(const [name,h] of dir.entries()){
+    if(name.startsWith('.'))continue;
+    if(h.kind==='directory')await walk(h,path+name+'/',out);
+    else out.push({name,path,handle:h});
+  }
+}
+async function makePlan(files,event){
+  const groups=new Map();
+  for(const f of files){
+    const file=await f.handle.getFile();
+    f.size=file.size;f.mtime=file.lastModified;f.shot=await captureDate(file);
+    f.kind=KIND[ext(f.name)]||'Other';
+    const key=f.path+stem(f.name).toLowerCase();
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(f);
+  }
+  const list=[...groups.entries()].map(([key,g])=>{
+    const shot=g.map(f=>f.shot).find(Boolean);
+    // Sidecar files are often edited later, so media files decide the date.
+    const media=g.filter(f=>f.kind!=='Other'),base=media.length?media:g;
+    return{key,g,media:media.length>0,date:shot||new Date(Math.min(...base.map(f=>f.mtime))),exif:!!shot};
+  }).sort((a,b)=>a.date-b.date||a.key.localeCompare(b.key,undefined,{numeric:true}));
+  const totals={},counts={},used=new Set(),out=[];
+  for(const x of list)if(x.media)totals[day(x.date)]=(totals[day(x.date)]||0)+1;
+  for(const x of list){
+    const d=day(x.date);let base=null;
+    if(x.media){counts[d]=(counts[d]||0)+1;base=`${event}_${d}_${pad(counts[d],Math.max(3,String(totals[d]).length))}`}
+    for(const f of x.g){
+      const e=ext(f.name);let kind=f.kind,b=base;
+      if(kind==='Other'){
+        // XMP edits must stay beside the photo they belong to.
+        const owner=e==='xmp'&&(x.g.find(y=>y.kind==='RAW')||x.g.find(y=>y.kind==='Photos'));
+        if(owner)kind=owner.kind;else b=stem(f.name);
+      }
+      let n,i=1;
+      do{n=b+(i>1?'_'+i:'')+(e?'.'+e:'');i++}while(used.has((d+kind+n).toLowerCase()));
+      used.add((d+kind+n).toLowerCase());
+      out.push({...f,dir:[d,kind],newName:n,date:x.date,exif:x.exif});
+    }
+  }
+  return out;
+}
+async function freshFolder(parent,base){
+  for(let i=1;;i++){
+    const n=base+(i>1?'_'+i:'');
+    try{await parent.getDirectoryHandle(n)}
+    catch(e){
+      if(e.name==='NotFoundError')return parent.getDirectoryHandle(n,{create:true});
+      if(e.name!=='TypeMismatchError')throw e;
+    }
+  }
+}
+const csv=s=>{s=String(s);if(/^[=+\-@]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
+function paint(){
+  document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));
+  $('lang').textContent=t('lang');
+}
+function refresh(){
+  $('scan').disabled=busy||!src||!dst||!cleanName($('event').value);
+  for(const id of['event','src','dst','lang','copy'])$(id).disabled=busy;
+}
+function reset(){plan=[];$('result').hidden=true;$('status').textContent='';$('error').textContent='';refresh()}
+async function run(fn){
+  busy=true;refresh();$('error').textContent='';
+  try{await fn()}catch(e){$('status').textContent='';$('error').textContent=t('problem')+' '+e.message}
+  busy=false;$('working').hidden=true;refresh();
+}
+async function pick(which){
+  try{
+    const h=await showDirectoryPicker({id:which,mode:which==='src'?'read':'readwrite'});
+    if(which==='src')src=h;else dst=h;
+    $(which+'Name').textContent='✓ '+h.name;reset();
+  }catch(e){if(e.name!=='AbortError')$('error').textContent=t('problem')+' '+e.message}
+}
+$('src').onclick=()=>pick('src');
+$('dst').onclick=()=>pick('dst');
+$('event').oninput=reset;
+$('lang').onclick=()=>{lang=lang==='ar'?'en':'ar';paint();reset()};
+$('stop').onclick=()=>{stop=true};
+$('scan').onclick=()=>run(async()=>{
+  $('result').hidden=true;
+  if(await src.resolve(dst)!==null){$('error').textContent=t('inside');return}
+  $('status').textContent=t('reading');
+  const files=[];await walk(src,'',files);
+  if(!files.length){$('status').textContent=t('empty');return}
+  plan=await makePlan(files,cleanName($('event').value));
+  $('status').textContent='';
+  const c={};let bytes=0;for(const p of plan){c[p.dir[1]]=(c[p.dir[1]]||0)+1;bytes+=p.size}
+  const guess=plan.filter(p=>!p.exif&&(p.kind==='Photos'||p.kind==='RAW')).length;
+  $('summary').textContent=`${plan.length} ${t('files')} (${Object.entries(c).map(([k,n])=>k+': '+n).join(', ')}). ${t('size')}: ${human(bytes)}.`+(guess?` ${guess} ${t('files')} ${t('dateNote')}.`:'');
+  $('rows').replaceChildren(...plan.slice(0,200).map(p=>{
+    const r=document.createElement('tr');
+    for(const s of[p.path+p.name,p.dir.join('/')+'/'+p.newName]){const d=document.createElement('td');d.textContent=s;r.append(d)}
+    return r}));
+  if(plan.length>200){const r=document.createElement('tr'),d=document.createElement('td');d.colSpan=2;d.textContent=`+ ${plan.length-200} ${t('more')}`;r.append(d);$('rows').append(r)}
+  $('result').hidden=false;
+});
+$('copy').onclick=()=>run(async()=>{
+  stop=false;$('result').hidden=true;$('working').hidden=false;$('bar').value=0;
+  const root=await freshFolder(dst,cleanName($('event').value)+'_Sorted');
+  const total=plan.reduce((a,p)=>a+p.size,0)||1,log=[['original','new','date','date_source','result']],bad=[];
+  let done=0,ok=0;
+  for(const [i,p] of plan.entries()){
+    if(stop)break;
+    $('status').textContent=`${t('copying')} ${i+1} / ${plan.length}: ${p.name}`;
+    let result='copied',folder;
+    try{
+      folder=await(await root.getDirectoryHandle(p.dir[0],{create:true})).getDirectoryHandle(p.dir[1],{create:true});
+      const file=await p.handle.getFile(),h=await folder.getFileHandle(p.newName,{create:true}),w=await h.createWritable();
+      let n=0;
+      await file.stream().pipeThrough(new TransformStream({transform(c,q){n+=c.byteLength;$('bar').value=(done+n)/total;q.enqueue(c)}})).pipeTo(w);
+      if((await h.getFile()).size!==file.size)throw new Error('size mismatch');
+      ok++;
+    }catch(e){
+      result='FAILED: '+e.message;bad.push(p.path+p.name+' ('+e.message+')');
+      if(folder)await folder.removeEntry(p.newName).catch(()=>{});
+    }
+    done+=p.size;$('bar').value=done/total;
+    log.push([p.path+p.name,p.dir.join('/')+'/'+p.newName,day(p.date)+' '+[p.date.getHours(),p.date.getMinutes(),p.date.getSeconds()].map(x=>pad(x)).join(':'),p.exif?'camera':'file',result]);
+  }
+  if(bad.length)$('error').textContent=t('failed')+'\n'+bad.slice(0,20).join('\n')+(bad.length>20?`\n+ ${bad.length-20}`:'');
+  $('status').textContent=stop?`${t('stopped')} ${root.name}`:`${t('done')} ${ok} ${t('into')} ${root.name}`;
+  const w=await(await root.getFileHandle('file-list.csv',{create:true})).createWritable();
+  await w.write('\ufeff'+log.map(r=>r.map(csv).join(',')).join('\r\n'));await w.close();
+});
+if(!('showDirectoryPicker' in window)){$('unsupported').hidden=false;$('src').hidden=$('dst').hidden=true}
+paint();refresh();
+</script>
+</body>
+</html>
